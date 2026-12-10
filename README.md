@@ -14,7 +14,7 @@ Unter **Releases** liegen immer die neuesten Dateien:
 | `Mitschrift.apk` | Android 6 und neuer (Audiodateien ab Android 13) |
 
 ## Was es kann
-- **Diktieren**: aufs Mikrofon tippen, sprechen, der Text erscheint live
+- **Diktieren**: aufs Mikrofon tippen, sprechen, der Text erscheint live (ohne Dauer-Piepen: Medien- und Systemton sind währenddessen stumm)
 - **Audiodateien umwandeln**: Sprachnachrichten, Aufnahmen, MP3, M4A, WAV …
   - Android: auch direkt aus WhatsApp & Co. über **Teilen → Mitschrift**
   - Mac: auch über **Öffnen mit → Mitschrift** im Finder oder ⌘O

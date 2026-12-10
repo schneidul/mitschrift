@@ -1,6 +1,8 @@
 package de.mitschrift.app;
 
+import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,6 +31,30 @@ class LiveDictation implements RecognitionListener {
 
     LiveDictation(MainActivity a) { this.a = a; }
 
+    // ------------------------------------------------------------ Piepton stumm schalten
+    // Die Google-Erkennung piept bei jedem (Neu-)Start. Während des Diktats werden die
+    // Tonkanäle, über die sie piept, stummgeschaltet und danach genau so wiederhergestellt.
+    private static final int[] BEEP_STREAMS = {AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION};
+    private final boolean[] mutedByUs = new boolean[BEEP_STREAMS.length];
+
+    private void muteBeep(boolean mute) {
+        AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        for (int k = 0; k < BEEP_STREAMS.length; k++) {
+            try {
+                if (mute) {
+                    if (!mutedByUs[k] && !am.isStreamMute(BEEP_STREAMS[k])) {
+                        am.adjustStreamVolume(BEEP_STREAMS[k], AudioManager.ADJUST_MUTE, 0);
+                        mutedByUs[k] = true;
+                    }
+                } else if (mutedByUs[k]) {
+                    am.adjustStreamVolume(BEEP_STREAMS[k], AudioManager.ADJUST_UNMUTE, 0);
+                    mutedByUs[k] = false;
+                }
+            } catch (Exception ignored) { } // z. B. bei „Bitte nicht stören“ – dann eben mit Piep
+        }
+    }
+
     boolean isRunning() { return running || finishing; }
 
     void start(String lang, boolean offline) {
@@ -44,6 +70,7 @@ class LiveDictation implements RecognitionListener {
         finishing = false;
         errorsInRow = 0;
         lastPartial = "";
+        muteBeep(true);
         create();
         listen();
         a.state("listening", null, null);
@@ -61,6 +88,7 @@ class LiveDictation implements RecognitionListener {
     }
 
     void destroy() {
+        muteBeep(false);
         running = false;
         finishing = false;
         h.removeCallbacksAndMessages(null);
@@ -115,6 +143,8 @@ class LiveDictation implements RecognitionListener {
         finishing = false;
         running = false;
         if (sr != null) { try { sr.destroy(); } catch (Exception ignored) { } sr = null; }
+        // kurz warten, damit auch der Schluss-Piep noch stumm bleibt
+        h.postDelayed(new Runnable() { public void run() { if (!running) muteBeep(false); } }, 600);
         a.state("idle", null, null);
     }
 
