@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Mitschrift</string>
+<key>CFBundleDisplayName</key><string>Mitschrift</string>
+<key>CFBundleIdentifier</key><string>de.mitschrift.mac</string>
+<key>CFBundleExecutable</key><string>Mitschrift</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>de</string>
+<key>LSMinimumSystemVersion</key><string>12.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSHumanReadableCopyright</key><string>Mitschrift – Sprache zu Text</string>
+<key>NSMicrophoneUsageDescription</key><string>Mitschrift hört über das Mikrofon zu, damit du diktieren kannst.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Mitschrift wandelt deine Sprache und Audiodateien in Text um.</string>
+<key>CFBundleDocumentTypes</key>
+<array>
+  <dict>
+    <key>CFBundleTypeName</key><string>Audiodatei</string>
+    <key>CFBundleTypeRole</key><string>Viewer</string>
+    <key>LSHandlerRank</key><string>Alternate</string>
+    <key>LSItemContentTypes</key><array><string>public.audio</string></array>
+  </dict>
+</array>
+</dict></plist>

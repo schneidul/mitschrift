@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mitschrift</title>
+<style>
+/* VOICE: ruhig, handwerklich – ein Notizbuch mit Aufnahmeknopf
+   IDEA: ein Diktiergerät, dessen Band direkt auf Papier schreibt
+   PICTURE: großer runder Aufnahmeknopf, der mit der Stimme pulsiert
+   COLOUR/TYPE: Bordeaux-Band, warmes Papier, Systemschrift
+   LAYOUT: Band oben mit Knopf, darunter Blatt, Aktionen, Verlauf */
+:root{color-scheme:light dark;--bd:#5E1A2B;--bd2:#4A1220;--ac:#C9566E;--bg:light-dark(#F6EFEC,#1C1013);--paper:light-dark(#FFFDFB,#2A181C);--ink:light-dark(#2B1A1E,#F3E6E8);--mute:light-dark(#7A6267,#B79AA0);--line:light-dark(#E8DAD6,#40272D);--lvl:0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;overflow-x:clip}
+button,select{font:inherit}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--bd);color:#fff;padding:calc(env(safe-area-inset-top) + 14px) max(5vw,16px) 40px}
+.bar{display:flex;align-items:center;gap:12px;max-width:820px;margin:0 auto}
+.bar h1{font-size:22px;margin:0;flex:1;letter-spacing:.2px;font-weight:650}
+.bar select{background:var(--bd2);color:#fff;border:1px solid #ffffff33;border-radius:10px;padding:8px 10px;min-height:44px;max-width:52vw}
+.rec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:22px;align-items:center;max-width:820px;margin:22px auto 0}
+.mic{position:relative;margin:12px;width:112px;height:112px;border-radius:50%;border:0;background:#fff;color:var(--bd);cursor:pointer;display:grid;place-items:center;box-shadow:0 6px 0 var(--bd2),0 10px 30px #0004;transition:transform .12s}
+.mic:active{transform:translateY(3px);box-shadow:0 3px 0 var(--bd2)}
+.mic svg{width:46px;height:46px}
+.mic::before{content:"";position:absolute;inset:-10px;border-radius:50%;border:3px solid #ffffff55;transform:scale(calc(1 + var(--lvl)*.35));opacity:0;transition:transform .1s,opacity .2s}
+.on .mic{background:var(--ac);color:#fff}
+.on .mic::before{opacity:1}
+.side{display:flex;flex-direction:column;gap:10px}
+.state{font-size:19px;font-weight:600;margin:0}
+.state.err{color:#FFD5DC}
+.hint{margin:0;color:#ffffffc0;font-size:14px}
+.fbtn{align-self:flex-start;display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid #ffffff66;background:transparent;color:#fff;cursor:pointer}
+.fbtn:disabled{opacity:.45;cursor:default}
+.fbtn svg{width:20px;height:20px}
+.prog{display:none;gap:10px;align-items:center}
+.prog.show{display:flex}
+.track{flex:1;height:8px;background:#ffffff30;border-radius:4px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:#fff;transition:width .3s}
+.prog button{background:none;border:0;color:#fff;text-decoration:underline;cursor:pointer;min-height:44px}
+@media(max-width:520px){.rec{grid-template-columns:1fr;justify-items:center;text-align:center}.side{align-items:center}.fbtn{align-self:center}.prog{width:100%}}
+</style>
+<header class="top" id="top">
+  <div class="bar">
+    <h1>Mitschrift</h1>
+    <label for="lang" style="position:absolute;left:-9999px">Sprache</label>
+    <select id="lang"></select>
+  </div>
+  <div class="rec">
+    <button class="mic" id="mic" aria-label="Diktat starten">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 17.5V21M8.5 21h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <div class="side">
+      <p class="state" id="state" role="status">Bereit</p>
+      <p class="hint" id="hint">Tippe auf das Mikrofon und sprich einfach los.</p>
+      <button class="fbtn" id="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Audiodatei umwandeln</button>
+      <div class="prog" id="prog"><div class="track"><i id="pbar"></i></div><span id="pct">0 %</span><button id="cancel">Abbrechen</button></div>
+    </div>
+  </div>
+</header>
+
+<style>
+main{max-width:820px;margin:0 auto;padding:0 max(4vw,12px) calc(env(safe-area-inset-bottom) + 40px)}
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:16px;margin-top:-12px;position:relative;box-shadow:0 8px 24px #5E1A2B18;padding:18px 18px 12px}
+textarea{width:100%;min-height:38vh;border:0;background:transparent;color:var(--ink);font-size:17px;line-height:1.6;font-family:inherit;resize:vertical;padding:0}
+textarea::placeholder{color:var(--mute)}
+textarea:focus{outline:none}
+.live{color:var(--mute);font-style:italic;min-height:1.6em;margin:4px 0 0}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.acts button{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px}
+.acts svg{width:20px;height:20px;color:var(--bd)}
+@media (prefers-color-scheme:dark){.acts svg{color:var(--ac)}}
+.opts{display:flex;flex-wrap:wrap;gap:6px 20px;color:var(--mute);font-size:14px}
+.opts label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.opts input{width:20px;height:20px;accent-color:var(--bd)}
+h2{font-size:17px;margin:26px 0 8px}
+.hist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.hist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.hist b{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.hist span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hist button{min-height:44px;min-width:44px;border:0;background:none;color:var(--bd);cursor:pointer;font-size:14px}
+@media (prefers-color-scheme:dark){.hist button{color:var(--ac)}}
+.empty{color:var(--mute);font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 20px);transform:translate(-50%,120px);background:var(--bd2);color:#fff;padding:10px 16px;border-radius:12px;display:flex;gap:14px;align-items:center;transition:transform .25s,visibility .25s;max-width:92vw;z-index:9;visibility:hidden}
+.toast.show{transform:translate(-50%,0);visibility:visible}
+.toast button{background:none;border:0;color:#FFD5DC;font-weight:600;cursor:pointer;min-height:36px}
+</style>
+<main>
+  <section class="sheet">
+    <label for="txt" style="position:absolute;left:-9999px">Text</label>
+    <textarea id="txt" placeholder="Hier erscheint dein Text. Du kannst ihn auch direkt bearbeiten."></textarea>
+    <p class="live" id="live" aria-live="polite"></p>
+    <div class="meta"><span id="count">0 Wörter</span><span id="saved"></span></div>
+  </section>
+
+  <div class="acts">
+    <button id="copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>Kopieren</button>
+    <button id="share"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>Teilen</button>
+    <button id="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Speichern</button>
+    <button id="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg>Neu</button>
+  </div>
+
+  <div class="opts">
+    <label id="offWrap"><input type="checkbox" id="offline"> Nur auf dem Gerät erkennen (offline)</label>
+    <label><input type="checkbox" id="lines"> Jeden Satz in neue Zeile</label>
+  </div>
+
+  <h2>Frühere Mitschriften</h2>
+  <ul class="hist" id="hist"></ul>
+  <p class="empty" id="empty">Noch nichts gespeichert. Mit „Neu“ wandert der aktuelle Text hierher.</p>
+</main>
+
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="tundo" hidden>Rückgängig</button></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const LANGS = [["de-DE","Deutsch"],["de-AT","Deutsch (Österreich)"],["de-CH","Deutsch (Schweiz)"],["en-US","English (US)"],["en-GB","English (UK)"],["fr-FR","Français"],["es-ES","Español"],["it-IT","Italiano"],["nl-NL","Nederlands"],["pl-PL","Polski"],["tr-TR","Türkçe"]];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("ms_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("ms_" + k, JSON.stringify(v)); } catch (e) {} }
+};
+const hasBridge = () => !!(window.AndroidBridge || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge));
+function send(o) {
+  const s = JSON.stringify(o);
+  try {
+    if (window.AndroidBridge) { window.AndroidBridge.post(s); return true; }
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.bridge) { window.webkit.messageHandlers.bridge.postMessage(s); return true; }
+  } catch (e) {}
+  return false;
+}
+
+const S = { lang: store.get("lang", "de-DE"), offline: store.get("offline", true), lines: store.get("lines", false), state: "idle", info: null };
+const txt = $("txt"), live = $("live");
+
+$("lang").innerHTML = LANGS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+$("lang").value = S.lang;
+$("offline").checked = S.offline;
+$("lines").checked = S.lines;
+txt.value = store.get("draft", "");
+
+function words() {
+  const n = (txt.value.trim().match(/\S+/g) || []).length;
+  $("count").textContent = n === 1 ? "1 Wort" : n + " Wörter";
+}
+let saveT;
+function saveDraft() {
+  words();
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { store.set("draft", txt.value); $("saved").textContent = "gesichert"; }, 400);
+}
+txt.addEventListener("input", saveDraft);
+words();
+
+function append(t) {
+  t = (t || "").trim();
+  if (!t) return;
+  const cur = txt.value;
+  const endsSentence = cur.trim() === "" || /[.!?…:]\s*$/.test(cur);
+  if (endsSentence) t = t.charAt(0).toLocaleUpperCase(S.lang) + t.slice(1);
+  let sep = "";
+  if (cur !== "") sep = S.lines ? (cur.endsWith("\n") ? "" : "\n") : (/\s$/.test(cur) ? "" : " ");
+  txt.value = cur + sep + t;
+  txt.scrollTop = txt.scrollHeight;
+  saveDraft();
+}
+
+let toastT;
+function toast(msg, undo) {
+  $("tmsg").textContent = msg;
+  $("tundo").hidden = !undo;
+  $("tundo").onclick = () => { undo && undo(); $("toast").classList.remove("show"); };
+  $("toast").classList.add("show");
+  clearTimeout(toastT);
+  toastT = setTimeout(() => $("toast").classList.remove("show"), undo ? 5000 : 2200);
+}
+
+function setState(st, msg, hint) {
+  S.state = st;
+  $("top").classList.toggle("on", st === "listening");
+  $("mic").setAttribute("aria-label", st === "listening" ? "Diktat beenden" : "Diktat starten");
+  const s = $("state");
+  s.classList.toggle("err", st === "error");
+  s.textContent = msg || ({ idle: "Bereit", listening: "Ich höre zu …", busy: "Wandle um …", error: "Fehler" })[st] || "";
+  $("hint").textContent = hint != null ? hint : (st === "listening" ? "Tippe nochmal, um aufzuhören." : st === "idle" ? "Tippe auf das Mikrofon und sprich einfach los." : "");
+  $("mic").disabled = st === "busy";
+  $("file").disabled = st === "busy" || st === "listening" || (S.info && !S.info.fileSupport);
+  if (st !== "listening") document.documentElement.style.setProperty("--lvl", 0);
+}
+
+window.onNative = d => {
+  switch (d.type) {
+    case "info":
+      S.info = d;
+      $("offWrap").style.display = d.offline ? "" : "none";
+      if (!d.fileSupport) { $("file").disabled = true; $("file").title = d.fileNote || ""; }
+      if (d.fileNote && !d.fileSupport) $("hint").textContent = d.fileNote;
+      break;
+    case "state": setState(d.state, d.msg, d.hint); if (d.state !== "listening") live.textContent = ""; break;
+    case "partial": live.textContent = d.text || ""; break;
+    case "final": live.textContent = ""; append(d.text); break;
+    case "level": document.documentElement.style.setProperty("--lvl", Math.max(0, Math.min(1, d.value || 0))); break;
+    case "fileStart":
+      $("prog").classList.add("show"); $("pbar").style.width = "0"; $("pct").textContent = "0 %";
+      setState("busy", "Wandle um …", "„" + (d.name || "Audiodatei") + "“");
+      if (txt.value.trim() !== "" && !txt.value.endsWith("\n")) { txt.value += "\n\n"; }
+      break;
+    case "progress": {
+      const p = Math.round(Math.max(0, Math.min(1, d.value || 0)) * 100);
+      $("pbar").style.width = p + "%"; $("pct").textContent = p + " %";
+      break;
+    }
+    case "fileDone":
+      $("prog").classList.remove("show"); live.textContent = "";
+      setState("idle", d.cancelled ? "Abgebrochen" : "Fertig umgewandelt", "");
+      break;
+    case "error":
+      $("prog").classList.remove("show"); live.textContent = "";
+      setState("error", d.title || "Das hat nicht geklappt", d.msg || "");
+      $("mic").disabled = false;
+      $("file").disabled = !!(S.info && !S.info.fileSupport);
+      break;
+    case "toast": toast(d.msg); break;
+  }
+};
+
+const opts = () => ({ lang: S.lang, offline: S.offline });
+$("mic").onclick = () => {
+  if (!hasBridge()) { toast("Die Erkennung läuft nur in der Mitschrift-App."); return; }
+  if (S.state === "listening") send({ cmd: "live.stop" });
+  else { live.textContent = ""; send(Object.assign({ cmd: "live.start" }, opts())); }
+};
+$("file").onclick = () => {
+  if (!hasBridge()) { toast("Die Erkennung läuft nur in der Mitschrift-App."); return; }
+  send(Object.assign({ cmd: "file.pick" }, opts()));
+};
+$("cancel").onclick = () => send({ cmd: "file.cancel" });
+$("lang").onchange = e => { S.lang = e.target.value; store.set("lang", S.lang); if (S.state === "listening") { send({ cmd: "live.stop" }); toast("Sprache geändert – bitte neu starten"); } };
+$("offline").onchange = e => { S.offline = e.target.checked; store.set("offline", S.offline); };
+$("lines").onchange = e => { S.lines = e.target.checked; store.set("lines", S.lines); };
+
+const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}`; };
+$("copy").onclick = () => {
+  if (!txt.value.trim()) { toast("Noch kein Text da"); return; }
+  if (!send({ cmd: "copy", text: txt.value })) {
+    (navigator.clipboard ? navigator.clipboard.writeText(txt.value) : Promise.reject()).then(() => toast("Kopiert"), () => { txt.select(); toast("Text markiert – jetzt kopieren"); });
+  }
+};
+$("share").onclick = () => { if (!txt.value.trim()) { toast("Noch kein Text da"); return; } if (!send({ cmd: "share", text: txt.value })) toast("Teilen geht nur in der App"); };
+$("save").onclick = () => { if (!txt.value.trim()) { toast("Noch kein Text da"); return; } if (!send({ cmd: "save", text: txt.value, name: "Mitschrift " + stamp() + ".txt" })) toast("Speichern geht nur in der App"); };
+
+// Verlauf
+let hist = store.get("hist", []);
+function renderHist() {
+  const ul = $("hist");
+  ul.textContent = "";
+  $("empty").style.display = hist.length ? "none" : "";
+  hist.forEach(h => {
+    const li = document.createElement("li");
+    const box = document.createElement("div");
+    const b = document.createElement("b");
+    b.textContent = new Date(h.t).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+    const sp = document.createElement("span");
+    sp.textContent = h.text.replace(/\s+/g, " ").slice(0, 140);
+    box.append(b, sp);
+    const open = document.createElement("button"); open.textContent = "Öffnen";
+    open.onclick = () => { archive(true); txt.value = h.text; hist = hist.filter(x => x.id !== h.id); store.set("hist", hist); renderHist(); saveDraft(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    const del = document.createElement("button"); del.textContent = "Löschen";
+    del.onclick = () => { const before = hist.slice(); hist = hist.filter(x => x.id !== h.id); store.set("hist", hist); renderHist(); toast("Gelöscht", () => { hist = before; store.set("hist", hist); renderHist(); }); };
+    li.append(box, open, del);
+    ul.append(li);
+  });
+}
+function archive(quiet) {
+  const t = txt.value.trim();
+  if (!t) return false;
+  hist.unshift({ id: Date.now() + "" + Math.random().toString(36).slice(2, 6), t: Date.now(), text: t });
+  hist = hist.slice(0, 100);
+  store.set("hist", hist);
+  txt.value = ""; saveDraft(); renderHist();
+  if (!quiet) toast("In „Frühere Mitschriften“ abgelegt");
+  return true;
+}
+$("new").onclick = () => { if (!archive(false)) toast("Blatt ist schon leer"); };
+renderHist();
+
+if (hasBridge()) send({ cmd: "ready", lang: S.lang, offline: S.offline });
+else setState("idle", "Vorschau", "Die Erkennung funktioniert in der Mitschrift-App auf Handy und Mac.");
+}
+</script>
+</body>
+</html>
