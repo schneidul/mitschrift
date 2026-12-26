@@ -15,6 +15,7 @@ final class Transcriber {
     private var live = false
     private var finishing = false
     private var lastPartial = ""
+    private var sammler = Textsammler()
     private var errorsInRow = 0
     private var gen = 0
     private var taskStarted = Date()
@@ -142,6 +143,7 @@ final class Transcriber {
         let old = task
         request = req
         lastPartial = ""
+        sammler = Textsammler()
         gen += 1
         let myGen = gen
         taskStarted = Date()
@@ -154,7 +156,8 @@ final class Transcriber {
     private func handleLive(_ result: SFSpeechRecognitionResult?, _ error: Error?, _ g: Int) {
         guard g == gen else { return }
         if let res = result {
-            let t = res.bestTranscription.formattedString
+            sammler.neu(res.bestTranscription.formattedString, abschnittEnde: Transcriber.abschnittEnde(res))
+            let t = sammler.text
             if res.isFinal {
                 commit(t)
                 errorsInRow = 0
@@ -254,7 +257,11 @@ final class Transcriber {
             self.emit(["type": "fileStart", "name": url.lastPathComponent])
             DispatchQueue.global(qos: .userInitiated).async {
                 let access = url.startAccessingSecurityScopedResource()
+                // Mac wach halten, solange umgewandelt wird
+                let wach = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                                 reason: "Audiodatei wird umgewandelt")
                 let outcome = self.runFile(url, r, od)
+                ProcessInfo.processInfo.endActivity(wach)
                 if access { url.stopAccessingSecurityScopedResource() }
                 DispatchQueue.main.async {
                     self.fileBusy = false
@@ -290,6 +297,7 @@ final class Transcriber {
         var pos: AVAudioFramePosition = 0
         var anyText = false
         var lastError: NSError?
+        var fehlend = 0
 
         while pos < total {
             if cancelFlag.isSet { return .cancelled }
@@ -309,11 +317,14 @@ final class Transcriber {
             if pos + got < total && mono.count > chunkMin {
                 use = Transcriber.quietCut(mono, from: chunkMin, rate: rate)
             }
-            switch recognize(Array(mono[0..<use]), monoFmt, r, od) {
+            let stueck = Array(mono[0..<use])
+            var ergebnis = recognize(stueck, monoFmt, r, od)
+            if case .error = ergebnis { ergebnis = recognize(stueck, monoFmt, r, od) }
+            switch ergebnis {
             case .text(let t):
                 let s = t.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !s.isEmpty { anyText = true; emit(["type": "final", "text": s]) }
-            case .error(let e): lastError = e
+            case .error(let e): lastError = e; fehlend += 1
             case .cancelled: return .cancelled
             }
             pos += AVAudioFramePosition(use)
@@ -321,6 +332,9 @@ final class Transcriber {
         }
         if !anyText, let e = lastError { return .failed("Umwandeln hat nicht geklappt", Transcriber.explain(e)) }
         if !anyText { emit(["type": "toast", "msg": "In der Datei wurde keine Sprache erkannt"]) }
+        if anyText && fehlend > 0 {
+            emit(["type": "toast", "msg": "Achtung: \(fehlend) Stück(e) von je knapp einer Minute fehlen im Text"])
+        }
         return .ok
     }
 
@@ -348,7 +362,7 @@ final class Transcriber {
 
         let sem = DispatchSemaphore(value: 0)
         let lock = NSLock()
-        var out = ""
+        var sammler = Textsammler()
         var err: NSError?
         var finished = false
         let task = r.recognitionTask(with: req) { [weak self] res, e in
@@ -356,9 +370,9 @@ final class Transcriber {
             if finished { lock.unlock(); return }
             var partial: String?
             if let res = res {
-                out = res.bestTranscription.formattedString
+                sammler.neu(res.bestTranscription.formattedString, abschnittEnde: Transcriber.abschnittEnde(res))
                 if res.isFinal { finished = true; lock.unlock(); sem.signal(); return }
-                partial = out
+                partial = sammler.text
             }
             if let e = e { err = e as NSError; finished = true; lock.unlock(); sem.signal(); return }
             lock.unlock()
@@ -374,11 +388,17 @@ final class Transcriber {
             }
         }
         lock.lock(); defer { lock.unlock() }
+        let out = sammler.text
         if let e = err {
             if e.code == 1110 || !out.isEmpty { return .text(out) }   // 1110 = keine Sprache im Stück
             return .error(e)
         }
         return .text(out)
+    }
+
+    private static func abschnittEnde(_ r: SFSpeechRecognitionResult) -> Bool {
+        if #available(macOS 11.3, *) { return r.speechRecognitionMetadata != nil }
+        return false
     }
 
     static func mono(_ b: AVAudioPCMBuffer) -> [Float] {

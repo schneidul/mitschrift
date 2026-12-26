@@ -14,6 +14,11 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Textsammler prüfen
+        run: |
+          mkdir -p build
+          swiftc -o build/pruefung mac/Sources/Textsammler.swift test/main.swift
+          build/pruefung
       - name: Kompilieren (Apple-Chip + Intel)
         run: |
           mkdir -p build
