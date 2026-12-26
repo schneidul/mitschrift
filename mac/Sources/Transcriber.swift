@@ -1,4 +1,4 @@
-import Foundation
+import Cocoa
 import Speech
 import AVFoundation
 
@@ -28,6 +28,7 @@ final class Transcriber {
     }
 
     private var fileBusy = false
+    private var gespraech: Gespraech?
     private let cancelFlag = Flag()
 
     final class Flag {
@@ -243,6 +244,88 @@ final class Transcriber {
     func transcribeFile(_ url: URL, lang: String, offline: Bool) {
         if live { stopLive() }
         guard !fileBusy else { emit(["type": "toast", "msg": "Es wird gerade schon eine Datei umgewandelt"]); return }
+        if Gespraech.kann(lang), let vad = Bundle.main.url(forResource: "silero_vad", withExtension: "onnx") {
+            if Modell.vorhanden { genau(url, lang, vad); return }
+            switch frageLaden() {
+            case .alertFirstButtonReturn: genau(url, lang, vad); return
+            case .alertSecondButtonReturn: break
+            default: return
+            }
+        }
+        mitApple(url, lang, offline)
+    }
+
+    /// Vor dem einmaligen Download fragen.
+    private func frageLaden() -> NSApplication.ModalResponse {
+        let a = NSAlert()
+        a.messageText = "Genaue Erkennung laden?"
+        a.informativeText = "Dafür lädt Mitschrift einmalig etwa 490 MB (danach 670 MB auf dem Mac). "
+            + "Die Erkennung läuft dann ganz auf dem Mac und ist für Gespräche deutlich besser."
+        a.addButton(withTitle: "Laden")
+        a.addButton(withTitle: "Diesmal ohne")
+        a.addButton(withTitle: "Abbrechen")
+        return a.runModal()
+    }
+
+    private func genau(_ url: URL, _ lang: String, _ vad: URL) {
+        fileBusy = true
+        cancelFlag.set(false)
+        emit(["type": "fileStart", "name": url.lastPathComponent])
+        DispatchQueue.global(qos: .userInitiated).async {
+            let wach = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
+                                                             reason: "Audiodatei wird umgewandelt")
+            let access = url.startAccessingSecurityScopedResource()
+            let outcome = self.genauLauf(url, lang, vad)
+            if access { url.stopAccessingSecurityScopedResource() }
+            ProcessInfo.processInfo.endActivity(wach)
+            DispatchQueue.main.async { self.fertig(outcome) }
+        }
+    }
+
+    private func genauLauf(_ url: URL, _ lang: String, _ vad: URL) -> Outcome {
+        let zeige = { (hinweis: String) in self.emit(["type": "state", "state": "busy", "hint": hinweis]) }
+        if !Modell.vorhanden {
+            zeige("Genaue Erkennung wird einmalig geladen (490 MB)")
+            var letzter = -1.0
+            let e = Modell().laden(abbruch: { self.cancelFlag.isSet }, fortschritt: { v in
+                if v - letzter >= 0.005 { letzter = v; self.emit(["type": "progress", "value": v]) }
+            }, entpacken: { zeige("Wird geprüft und entpackt, das dauert etwas") })
+            switch e {
+            case .ok: break
+            case .abgebrochen: return .cancelled
+            case .fehler(let m): return .failed("Die genaue Erkennung ließ sich nicht laden", m + " Versuche es nochmal.")
+            }
+        }
+        emit(["type": "progress", "value": 0])
+        zeige("Erkennung wird vorbereitet")
+        if gespraech == nil { gespraech = Gespraech(ordner: Modell.ordner, vadDatei: vad) }
+        guard let g = gespraech else {
+            return .failed("Die genaue Erkennung startet nicht",
+                           "Lösche den Ordner „Mitschrift“ in Library → Application Support und versuche es nochmal.")
+        }
+        zeige("„\(url.lastPathComponent)“")
+        var letzter = -1.0
+        switch g.umwandeln(url, lang: lang, abbruch: { self.cancelFlag.isSet },
+                           text: { self.emit(["type": "final", "text": $0]) },
+                           fortschritt: { v in if v - letzter >= 0.005 { letzter = v; self.emit(["type": "progress", "value": v]) } }) {
+        case .ok(let n):
+            if n == 0 { emit(["type": "toast", "msg": "In der Datei wurde keine Sprache erkannt"]) }
+            return .ok
+        case .abgebrochen: return .cancelled
+        case .fehler(let m): return .failed("Umwandeln hat nicht geklappt", m)
+        }
+    }
+
+    private func fertig(_ outcome: Outcome) {
+        fileBusy = false
+        switch outcome {
+        case .ok: emit(["type": "fileDone", "cancelled": false])
+        case .cancelled: emit(["type": "fileDone", "cancelled": true])
+        case .failed(let title, let msg): fail(title, msg)
+        }
+    }
+
+    private func mitApple(_ url: URL, _ lang: String, _ offline: Bool) {
         authorize { [weak self] ok in
             guard let self = self else { return }
             guard ok else { self.fail("Spracherkennung ist nicht erlaubt", Transcriber.deniedText); return }
@@ -263,14 +346,7 @@ final class Transcriber {
                 let outcome = self.runFile(url, r, od)
                 ProcessInfo.processInfo.endActivity(wach)
                 if access { url.stopAccessingSecurityScopedResource() }
-                DispatchQueue.main.async {
-                    self.fileBusy = false
-                    switch outcome {
-                    case .ok: self.emit(["type": "fileDone", "cancelled": false])
-                    case .cancelled: self.emit(["type": "fileDone", "cancelled": true])
-                    case .failed(let title, let msg): self.fail(title, msg)
-                    }
-                }
+                DispatchQueue.main.async { self.fertig(outcome) }
             }
         }
     }

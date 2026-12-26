@@ -19,16 +19,32 @@ jobs:
           mkdir -p build
           swiftc -o build/pruefung mac/Sources/Textsammler.swift test/main.swift
           build/pruefung
+      - name: Genaue Erkennung holen (sherpa-onnx)
+        run: |
+          mkdir -p sherpa && cd sherpa
+          V=2.0.4
+          R=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -fsSL --retry 3 -o lib.tbz "$R/v$V/sherpa-onnx-v$V-osx-universal2-shared-no-tts-lib.tar.bz2"
+          curl -fsSL --retry 3 -o silero_vad.onnx "$R/asr-models/silero_vad.onnx"
+          curl -fsSL --retry 3 -o c-api.h "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v$V/sherpa-onnx/c-api/c-api.h"
+          shasum -a 256 -c ../mac/sherpa.sha256
+          tar -xf lib.tbz --strip-components 2
+          ls -l
       - name: Kompilieren (Apple-Chip + Intel)
         run: |
           mkdir -p build
-          swiftc -O -target arm64-apple-macos12  -o build/ms-arm64 mac/Sources/*.swift
-          swiftc -O -target x86_64-apple-macos12 -o build/ms-x86   mac/Sources/*.swift
+          OPT="-O -import-objc-header sherpa/c-api.h -Lsherpa -lsherpa-onnx-c-api -Xlinker -rpath -Xlinker @executable_path/../Frameworks"
+          swiftc $OPT -target arm64-apple-macos12  -o build/ms-arm64 mac/Sources/*.swift
+          swiftc $OPT -target x86_64-apple-macos12 -o build/ms-x86   mac/Sources/*.swift
       - name: App-Paket zusammenbauen
         run: |
           APP="build/Mitschrift.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           lipo -create -output "$APP/Contents/MacOS/Mitschrift" build/ms-arm64 build/ms-x86
+          mkdir -p "$APP/Contents/Frameworks"
+          cp sherpa/libsherpa-onnx-c-api.dylib sherpa/libonnxruntime.dylib "$APP/Contents/Frameworks/"
+          chmod 755 "$APP/Contents/Frameworks/"*
+          cp sherpa/silero_vad.onnx mac/LIZENZEN.txt "$APP/Contents/Resources/"
           cp web/index.html "$APP/Contents/Resources/"
           cp mac/AppIcon.icns "$APP/Contents/Resources/"
           cp mac/Info.plist "$APP/Contents/Info.plist"
@@ -36,6 +52,11 @@ jobs:
           plutil -replace CFBundleVersion -string "${GITHUB_RUN_NUMBER}" "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
+      - name: Genaue Erkennung an einer deutschen Aufnahme prüfen
+        run: |
+          swiftc -O -import-objc-header sherpa/c-api.h -Lsherpa -lsherpa-onnx-c-api -Xlinker -rpath -Xlinker "$PWD/sherpa" \
+            -o build/probe mac/Sources/Modell.swift mac/Sources/Gespraech.swift mac/Sources/Transcriber.swift mac/Sources/Textsammler.swift test/probe/main.swift
+          build/probe sherpa/silero_vad.onnx
       - name: DMG und ZIP erstellen
         run: |
           mkdir -p dmgroot

@@ -18,6 +18,8 @@ Unter **Releases** liegen immer die neuesten Dateien:
 - **Audiodateien umwandeln**: Sprachnachrichten, Aufnahmen, MP3, M4A, WAV …
   - Android: auch direkt aus WhatsApp & Co. über **Teilen → Mitschrift**
   - Mac: auch über **Öffnen mit → Mitschrift** im Finder oder ⌘O
+- **Genaue Erkennung für Gespräche (Mac)**: lädt beim ersten Umwandeln nach Rückfrage einmalig etwa 490 MB und läuft dann
+  ganz auf dem Mac (Parakeet v3 über sherpa-onnx; Deutsch, Englisch, Französisch, Spanisch, Italienisch, Niederländisch, Polnisch)
 - Text bearbeiten, **kopieren**, **teilen**, als `.txt` **speichern**
 - **Frühere Mitschriften** bleiben auf dem Gerät gespeichert
 - 11 Sprachen, „offline“-Schalter, „jeder Satz in neue Zeile“
